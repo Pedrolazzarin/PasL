@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: esl-postgres
+    environment:
+      POSTGRES_USER: esl
+      POSTGRES_PASSWORD: esl123
+      POSTGRES_DB: esl_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - esl_pgdata:/var/lib/postgresql/data
+
+volumes:
+  esl_pgdata:

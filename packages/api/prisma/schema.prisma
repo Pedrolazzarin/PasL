@@ -1,0 +1,186 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Empresa {
+  id         String    @id @default(uuid())
+  nome       String    @db.VarChar(255)
+  slug       String    @unique @db.VarChar(100)
+  ativo      Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  usuarios    Usuario[]
+  lojas       Loja[]
+  produtos    Produto[]
+  importacoes Importacao[]
+
+  @@map("empresas")
+}
+
+model Usuario {
+  id          String    @id @default(uuid())
+  empresaId   String    @map("empresa_id")
+  nome        String    @db.VarChar(255)
+  email       String    @db.VarChar(255)
+  senhaHash   String    @map("senha_hash") @db.VarChar(255)
+  perfil      Perfil    @default(operador)
+  ativo       Boolean   @default(true)
+  ultimoLogin DateTime? @map("ultimo_login")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  empresa             Empresa              @relation(fields: [empresaId], references: [id])
+  vinculacoes         EtiquetaProduto[]    @relation("VinculadoPor")
+  historicosAlterados HistoricoPreco[]
+  importacoes         Importacao[]
+  refreshTokens       RefreshToken[]
+
+  @@unique([email, empresaId])
+  @@map("usuarios")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  usuarioId String   @map("usuario_id")
+  token     String   @unique @db.VarChar(512)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model Loja {
+  id        String   @id @default(uuid())
+  empresaId String   @map("empresa_id")
+  nome      String   @db.VarChar(255)
+  endereco  String?  @db.VarChar(500)
+  ativa     Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  empresa   Empresa    @relation(fields: [empresaId], references: [id])
+  etiquetas Etiqueta[]
+
+  @@map("lojas")
+}
+
+model Produto {
+  id            String   @id @default(uuid())
+  empresaId     String   @map("empresa_id")
+  nome          String   @db.VarChar(255)
+  codigoBarras  String   @map("codigo_barras") @db.VarChar(64)
+  preco         Decimal  @db.Decimal(10, 2)
+  secao         String?  @db.VarChar(100)
+  unidade       String?  @db.VarChar(20)
+  descricao     String?  @db.Text
+  ativo         Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  empresa         Empresa           @relation(fields: [empresaId], references: [id])
+  vinculacoes     EtiquetaProduto[]
+  historicos      HistoricoPreco[]
+
+  @@unique([codigoBarras, empresaId])
+  @@map("produtos")
+}
+
+model Etiqueta {
+  id          String         @id @default(uuid())
+  codigoQr    String         @unique @map("codigo_qr") @db.VarChar(128)
+  lojaId      String         @map("loja_id")
+  bleAddress  String?        @map("ble_address") @db.VarChar(17)
+  corredor    String?        @db.VarChar(50)
+  tamanho     TamanhoEtiqueta?
+  status      StatusEtiqueta @default(pendente)
+  firmware    String?        @db.VarChar(20)
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  loja        Loja              @relation(fields: [lojaId], references: [id])
+  vinculacoes EtiquetaProduto[]
+
+  @@map("etiquetas")
+}
+
+model EtiquetaProduto {
+  id           String   @id @default(uuid())
+  etiquetaId   String   @map("etiqueta_id")
+  produtoId    String   @map("produto_id")
+  vinculadoEm  DateTime @default(now()) @map("vinculado_em")
+  vinculadoPor String   @map("vinculado_por")
+
+  etiqueta Etiqueta @relation(fields: [etiquetaId], references: [id])
+  produto  Produto  @relation(fields: [produtoId], references: [id])
+  usuario  Usuario  @relation("VinculadoPor", fields: [vinculadoPor], references: [id])
+
+  @@unique([etiquetaId])
+  @@map("etiqueta_produto")
+}
+
+model HistoricoPreco {
+  id          String        @id @default(uuid())
+  produtoId   String        @map("produto_id")
+  precoAntigo Decimal       @map("preco_antigo") @db.Decimal(10, 2)
+  precoNovo   Decimal       @map("preco_novo") @db.Decimal(10, 2)
+  alteradoPor String        @map("alterado_por")
+  data        DateTime      @default(now())
+  origem      OrigemAlteracao @default(manual)
+
+  produto Produto @relation(fields: [produtoId], references: [id])
+  usuario Usuario @relation(fields: [alteradoPor], references: [id])
+
+  @@map("historico_precos")
+}
+
+model Importacao {
+  id         String          @id @default(uuid())
+  empresaId  String          @map("empresa_id")
+  usuarioId  String          @map("usuario_id")
+  arquivo    String          @db.VarChar(255)
+  status     StatusImportacao @default(processando)
+  total      Int             @default(0)
+  importados Int             @default(0)
+  erros      Int             @default(0)
+  logErros   Json?           @map("log_erros")
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@map("importacoes")
+}
+
+enum Perfil {
+  admin
+  operador
+  visualizador
+}
+
+enum StatusEtiqueta {
+  online
+  offline
+  pendente
+}
+
+enum TamanhoEtiqueta {
+  pequeno
+  medio
+  grande
+}
+
+enum OrigemAlteracao {
+  manual
+  importacao
+  api
+}
+
+enum StatusImportacao {
+  processando
+  concluido
+  com_erros
+}
